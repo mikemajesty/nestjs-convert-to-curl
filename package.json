@@ -1,6 +1,6 @@
 {
   "name": "axios-safe-curl",
-  "version": "2.0.12",
+  "version": "2.0.14",
   "description": "Nestjs convert Axios Error to CURL",
   "types": "dist/src/converter.d.ts",
   "main": "dist/src/converter.js",
