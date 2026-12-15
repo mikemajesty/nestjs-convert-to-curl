@@ -1,5 +1,5 @@
 // src/index.d.ts
-declare module "nestjs-convert-to-curl" {
+declare module "axios-safe-curl" {
   import type { AxiosError, AxiosRequestConfig } from "axios";
 
   export const MASK = "******";
