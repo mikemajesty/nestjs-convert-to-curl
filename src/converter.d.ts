@@ -1,14 +1,18 @@
 // src/index.d.ts
 declare module "nestjs-convert-to-curl" {
+  import type { AxiosError, AxiosRequestConfig } from "axios";
+
   export const MASK = "******";
+  export const DEFAULT_MASKED_HEADERS: string[];
 
   /**
-   * What to mask in the generated cURL. Nothing is masked unless listed.
+   * What to mask in the generated cURL.
+   * Passwords in the URL and in `auth` are always masked.
    */
   export type AnonymizeOptions = {
-    /** JSON body fields, with dot notation for nested ones. */
+    /** JSON body fields (`employee.cpf`). A non-JSON body is masked entirely. */
     body?: string[];
-    /** Header names, case-insensitive. */
+    /** Header names, case-insensitive. Defaults to `DEFAULT_MASKED_HEADERS`; `[]` disables it. */
     headers?: string[];
     /** Query string / `params` keys, case-insensitive. */
     query?: string[];
@@ -20,8 +24,8 @@ declare module "nestjs-convert-to-curl" {
      * @param request Axios config or an object with `.config`
      * @param anonymize Body fields to mask (legacy array form) or `AnonymizeOptions`
      */
-    static getCurl(
-      request?: any,
+    static toCurl(
+      request?: AxiosRequestConfig | AxiosError,
       anonymize?: string[] | AnonymizeOptions,
     ): string;
   }

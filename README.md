@@ -1,6 +1,6 @@
 # Convert Axios to cURL
 
-A lightweight TypeScript utility to convert Axios requests and errors into cURL commands for debugging and logging purposes.
+A lightweight TypeScript utility that converts Axios requests and errors into executable cURL commands for debugging, logging, and troubleshooting.
 
 [![npm version](https://badge.fury.io/js/nestjs-convert-to-curl.svg)](https://www.npmjs.com/package/nestjs-convert-to-curl)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -13,17 +13,20 @@ npm install nestjs-convert-to-curl
 
 ## Features
 
-- 🔄 Convert Axios requests to cURL commands
-- 🔒 Opt-in masking of body fields, headers and query parameters
-- 🐚 Shell-safe quoting
-- 📝 Support for all HTTP methods (GET, POST, PUT, PATCH, DELETE)
-- 🎯 Works with Axios errors and request configs
-- 🔍 Query parameters and headers support
-- 💾 Request body handling (JSON, strings, buffers)
+- 🔄 Convert Axios request configurations and errors into cURL commands.
+- 🔒 Selectively mask sensitive body fields, headers, and query parameters.
+- 🐚 POSIX shell-safe quoting and escaping.
+- 📝 Support for HTTP methods such as GET, POST, PUT, PATCH, and DELETE.
+- 🔍 Support for URL query strings and Axios `params`.
+- 💾 Handle JSON, string, and Buffer request bodies.
+- 🎯 Work directly with Axios errors or request configurations.
+- 🔐 Automatically mask passwords embedded in URL credentials.
 
 ## Usage
 
-### Basic Example
+### Basic example
+
+The simplest way to use the converter is to pass an Axios error directly to `toCurl()`.
 
 ```ts
 import axios from 'axios';
@@ -32,68 +35,84 @@ import { AxiosConverter } from 'nestjs-convert-to-curl';
 try {
   await axios.post('https://api.example.com/users', {
     name: 'John Doe',
-    email: 'john@example.com'
+    email: 'john@example.com',
   });
 } catch (error) {
-  console.log(AxiosConverter.getCurl(error));
+  console.log(AxiosConverter.toCurl(error));
 }
 ```
 
 **Output:**
+
 ```bash
 curl --location -g --request POST 'https://api.example.com/users' --header 'Content-Type: application/json' --data-raw '{"name":"John Doe","email":"john@example.com"}'
 ```
 
 ### Masking sensitive data
 
-Nothing is masked by default. Pass the fields, headers and query parameters you
-consider sensitive:
+By default, body fields, headers, and query parameters are not masked. You can explicitly define which values should be anonymized.
 
 ```ts
 try {
   await axios.post(
     'https://api.example.com/auth?api_key=my-key',
     { username: 'johndoe', password: 'secret123' },
-    { headers: { Authorization: 'Bearer token123' } }
+    { headers: { Authorization: 'Bearer token123' } },
   );
 } catch (error) {
   console.log(
-    AxiosConverter.getCurl(error, {
+    AxiosConverter.toCurl(error, {
       body: ['password'],
       headers: ['authorization'],
-      query: ['api_key']
-    })
+      query: ['api_key'],
+    }),
   );
 }
 ```
 
 **Output:**
+
 ```bash
 curl --location -g --request POST 'https://api.example.com/auth?api_key=******' --header 'Authorization: ******' --data-raw '{"username":"johndoe","password":"******"}'
 ```
 
-- `body`: JSON fields, with dot notation for nested ones (`credentials.ssn`).
-- `headers`: header names, case-insensitive.
-- `query`: keys from the URL query string and from `params`, case-insensitive.
+#### Masking options
 
-The array form from previous versions still works and masks body fields only:
+The second argument accepts an `AnonymizeOptions` object with three optional properties:
+
+| Option | Description |
+|---|---|
+| `body` | Body fields to mask. Supports dot notation for nested properties. |
+| `headers` | Header names to mask. Matching is case-insensitive. |
+| `query` | Query parameter names to mask, both in the URL and in Axios `params`. Matching is case-insensitive. |
+
+For example, nested body properties can be masked using dot notation:
 
 ```ts
-AxiosConverter.getCurl(error, ['password', 'credentials.ssn']);
+AxiosConverter.toCurl(error, {
+  body: ['password', 'credentials.ssn'],
+});
 ```
 
-A password in the URL (`https://user:password@host`) is always masked, since
-it is never useful in a debug command.
+The legacy array syntax is also supported and masks body fields only:
+
+```ts
+AxiosConverter.toCurl(error, ['password', 'credentials.ssn']);
+```
+
+**URL credentials are always masked.** For example, a password in `https://user:password@host` is replaced automatically, regardless of the masking options.
 
 ### Shell-safe output
 
-Every value is single-quoted with POSIX escaping, so values containing `'`
-(e.g. `O'Brien`) produce a valid command and cannot break out of the quotes
-when the command is pasted into a terminal.
+Generated commands use single-quoted arguments with POSIX shell escaping.
 
-### Using with Axios Config
+This ensures that values containing special characters, single quotes, spaces, or newlines are preserved correctly when the command is executed in a compatible shell.
 
-You can also pass an Axios config object directly:
+For example, a value such as `O'Brien` is escaped without breaking the surrounding quotes or allowing shell command injection through that value.
+
+### Using with Axios config
+
+You don't need an Axios error to generate a cURL command. You can also pass an Axios request configuration directly.
 
 ```ts
 import { AxiosConverter } from 'nestjs-convert-to-curl';
@@ -102,44 +121,64 @@ const config = {
   method: 'GET',
   url: 'https://api.example.com/users',
   params: { page: 1, limit: 10 },
-  headers: { Accept: 'application/json' }
+  headers: { Accept: 'application/json' },
 };
 
-console.log(AxiosConverter.getCurl(config));
+console.log(AxiosConverter.toCurl(config));
 ```
 
 **Output:**
+
 ```bash
 curl --location -g --request GET 'https://api.example.com/users?page=1&limit=10' --header 'Accept: application/json'
 ```
 
 ## API Reference
 
-### `AxiosConverter.getCurl(request, anonymize?)`
+### `AxiosConverter.toCurl(request, anonymize?)`
 
-Converts an Axios request or error to a cURL command.
+Converts an Axios request configuration or error into a cURL command.
 
-**Parameters:**
-- `request` (required): Axios error object or request config
-- `anonymize` (optional): `AnonymizeOptions` (`{ body?, headers?, query? }`), or an array of body fields (legacy form)
+**Parameters**
 
-**Returns:** String containing the formatted cURL command
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `request` | Axios error or request config | Yes | The Axios request or error to convert. |
+| `anonymize` | `AnonymizeOptions` or `string[]` | No | Defines which body fields, headers, and query parameters should be masked. |
+
+**AnonymizeOptions**
+
+```ts
+type AnonymizeOptions = {
+  body?: string[];
+  headers?: string[];
+  query?: string[];
+}
+```
+
+**Returns**
+
+`string` — The generated cURL command.
 
 ## Use Cases
 
-- 🐛 **Debugging**: Quickly reproduce API calls using cURL
-- 📊 **Logging**: Log failed requests in a readable format
-- 🔍 **Monitoring**: Track API calls for troubleshooting
-- 📝 **Documentation**: Generate cURL examples from your code
-- 🧪 **Testing**: Share reproducible API calls with your team
+- 🐛 **Debugging:** Quickly reproduce failed API requests using cURL.
+- 📊 **Logging:** Include readable request commands in application logs.
+- 🔍 **Monitoring:** Capture request details for troubleshooting.
+- 📝 **Documentation:** Generate cURL examples directly from Axios configurations.
+- 🧪 **Testing:** Share reproducible API requests with your team.
 
 ## Contributing
 
-Contributions are welcome! Feel free to submit issues and pull requests.
+Contributions, bug reports, and feature requests are welcome!
+
+Feel free to open an issue or submit a pull request.
 
 ## Contributors
 
-[<img alt="mikemajesty" src="https://avatars1.githubusercontent.com/u/11630212?s=460&v=4&s=117" width="117">](https://github.com/mikemajesty)
+<a href="https://github.com/mikemajesty">
+  <img alt="mikemajesty" src="https://avatars1.githubusercontent.com/u/11630212?s=460&v=4&s=117" width="117">
+</a>
 
 ## License
 
